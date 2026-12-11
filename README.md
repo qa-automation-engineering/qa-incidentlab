@@ -1,10 +1,25 @@
-# QA IncidentLab
+# QA IncidentLab — Distributed Systems Reliability Engineering Lab
 
-Distributed backend reliability testing with Java, Kafka, PostgreSQL and reproducible fault injection.
+**Java 21 · Transactional correctness · Controlled concurrency · Reproducible fault injection**
+
+[Release v1.0.0](https://github.com/qa-automation-engineering/qa-incidentlab/releases/tag/v1.0.0) · [Acceptance report](docs/REPORT.md) · [Verified CI](https://github.com/qa-automation-engineering/qa-incidentlab/actions/runs/48795711017)
 
 [![Verification](https://github.com/qa-automation-engineering/qa-incidentlab/actions/workflows/ci.yml/badge.svg)](https://github.com/qa-automation-engineering/qa-incidentlab/actions/workflows/ci.yml)
 
 IncidentLab runs two Java 21 backend services against real PostgreSQL and Kafka, injects four controlled failures and checks six invariants independently. It includes an eight-combination acceptance matrix, repeatable failure commands and evidence that can be verified offline.
+
+## Verified release evidence
+
+| Measure | Result |
+|---|---:|
+| Real PostgreSQL/Kafka matrix experiments | 24/24 expected outcomes |
+| Independent additional failure reproductions | 8/8 |
+| Controlled defect mechanisms detected | 4/4 |
+| Independent business invariants | 6 |
+| Java and Python component tests | 26/26 |
+| CI jobs | 7/7 |
+
+Evidence is tied to release source revision [`9f957ba`](https://github.com/qa-automation-engineering/qa-incidentlab/commit/9f957bae1b75316ca94514818f26a79b76d0eff7). These are controlled synthetic banking experiments, not production incidents or a universal defect-detection rate. The release includes the full executable distribution, an offline verifier and raw evidence.
 
 ## Minimal run
 
