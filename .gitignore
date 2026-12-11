@@ -1,0 +1,8 @@
+**/target/
+**/__pycache__/
+*.log
+github_*.png
+github_*.jpg
+github_private_*.py
+.env
+.env.*

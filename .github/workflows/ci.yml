@@ -1,0 +1,69 @@
+name: IncidentLab verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Autonomous local-lite smoke
+        run: bash scripts/core-smoke.sh
+      - name: Independent invariant regression tests
+        run: mvn -B -ntp -pl incidentlab-core test
+      - name: Evidence verifier component tests
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+  full-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Eight real PostgreSQL and Kafka experiments
+        run: mvn -B -ntp -Pfull-e2e -Dincidentlab.repeat=1 -Dincidentlab.revision="${{ github.sha }}" verify
+      - name: Verify collected evidence
+        run: python scripts/verify-suite.py incidentlab-e2e/target/evidence --repeat 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: incidentlab-evidence-${{ matrix.attempt }}
+          path: |
+            incidentlab-e2e/target/evidence
+            incidentlab-e2e/target/failsafe-reports
+            incidentlab-core/target/surefire-reports
+          if-no-files-found: error
+
+  release-candidate:
+    needs: core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build executable candidate
+        run: mvn -B -ntp package
+      - name: Verify standalone CLI
+        run: java -jar incidentlab-cli/target/incidentlab-cli-1.0.0-rc.1-all.jar doctor
+      - name: Package reviewed candidate
+        run: python scripts/build-release.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-incidentlab-1.0.0-rc.1
+          path: target/release
+          if-no-files-found: error
