@@ -1,5 +1,5 @@
 package engineering.incidentlab.transfer;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import engineering.incidentlab.core.TransferEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -12,11 +12,11 @@ import java.security.MessageDigest;
 import java.util.*;
 @Service
 public class TransferBank {
- private final JdbcTemplate db;private final TransactionTemplate tx;private final ObjectMapper json;
+ private final JdbcTemplate db;private final TransactionTemplate tx;private final JsonMapper json;
  private final String variant;private final boolean labEnabled;
  private final java.util.concurrent.CountDownLatch unsafeReaders=new java.util.concurrent.CountDownLatch(2);
  private final java.util.concurrent.atomic.AtomicInteger unsafeAdmissions=new java.util.concurrent.atomic.AtomicInteger();
- TransferBank(JdbcTemplate db,org.springframework.transaction.PlatformTransactionManager tm,ObjectMapper json,@Value("${incidentlab.fault-variant:correct}")String variant,@Value("${incidentlab.lab-enabled:false}")boolean labEnabled){
+ TransferBank(JdbcTemplate db,org.springframework.transaction.PlatformTransactionManager tm,JsonMapper json,@Value("${incidentlab.fault-variant:correct}")String variant,@Value("${incidentlab.lab-enabled:false}")boolean labEnabled){
   this.db=db;this.tx=new TransactionTemplate(tm);this.json=json;this.variant=variant;this.labEnabled=labEnabled;
   if(!Set.of("correct","no-idempotency","lost-ack-retry","unsafe-concurrency").contains(variant))throw new IllegalArgumentException("Unknown transfer variant");
   if(!"correct".equals(variant)&&!labEnabled)throw new IllegalStateException("Faulty variants require an explicitly isolated lab");

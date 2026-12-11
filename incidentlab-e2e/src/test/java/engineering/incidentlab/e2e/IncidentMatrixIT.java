@@ -1,6 +1,6 @@
 package engineering.incidentlab.e2e;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import engineering.incidentlab.core.*;
 import engineering.incidentlab.transfer.TransferApplication;
 import engineering.incidentlab.projection.ProjectionApplication;
@@ -11,7 +11,7 @@ import org.apache.kafka.clients.producer.*;
 import org.apache.kafka.common.serialization.*;
 import org.junit.jupiter.api.*;
 import org.springframework.boot.builder.SpringApplicationBuilder;
-import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Eight real service/fault combinations. Deliberate defects must be detected, not hidden. */
 class IncidentMatrixIT {
- static final ObjectMapper JSON=new ObjectMapper();
+ static final JsonMapper JSON=JsonMapper.builder().build();
  static final PostgreSQLContainer<?> PG=new PostgreSQLContainer<>("postgres:16-alpine")
    .withDatabaseName("incidentlab").withUsername("incidentlab").withPassword("isolated-test-only");
  static final KafkaContainer KAFKA=new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.1"))
@@ -201,7 +201,7 @@ class IncidentMatrixIT {
    (rs,n)->new Observation.LedgerLine(rs.getString(1),rs.getString(2),rs.getLong(3)));
   // Correlation id is the original caller key, retained even by deliberately broken idempotency.
   var calls=db.query("SELECT o.payload,t.request_hash,t.transfer_id::text FROM bank_transfer.transfers t JOIN bank_transfer.outbox o USING(transfer_id)",
-   (rs,n)->{try{return new Observation.TransferCall(JSON.readTree(rs.getString(1)).get("correlationId").asText(),
+   (rs,n)->{try{return new Observation.TransferCall(JSON.readTree(rs.getString(1)).get("correlationId").asString(),
       rs.getString(2),rs.getString(3),true);}catch(Exception e){throw new IllegalStateException(e);}});
   var events=db.query("SELECT event_id::text,effect_count FROM bank_projection.processed_events",
    (rs,n)->new Observation.AppliedEvent(rs.getString(1),rs.getInt(2)));
@@ -211,7 +211,11 @@ class IncidentMatrixIT {
   var result=new LinkedHashMap<String,Object>();
   for(String table:List.of("bank_transfer.accounts","bank_transfer.transfers","bank_transfer.ledger",
    "bank_transfer.outbox","bank_projection.balances","bank_projection.processed_events"))
-    result.put(table,db.queryForList("SELECT * FROM "+table));
+    result.put(table,db.queryForList("SELECT * FROM "+table).stream().map(row->{
+     var normalized=new LinkedHashMap<String,Object>(row);
+     normalized.replaceAll((column,value)->value instanceof java.sql.Timestamp t?t.toInstant().toString():value);
+     return normalized;
+    }).toList());
   return result;
  }
  static KafkaProducer<String,String> producer(){

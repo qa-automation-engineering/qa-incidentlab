@@ -1,5 +1,5 @@
 package engineering.incidentlab.projection;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import engineering.incidentlab.core.TransferEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -8,9 +8,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 @Component
 public class ProjectionConsumer {
- private final JdbcTemplate db;private final TransactionTemplate tx;private final ObjectMapper json;
+ private final JdbcTemplate db;private final TransactionTemplate tx;private final JsonMapper json;
  private final boolean faulty;
- ProjectionConsumer(JdbcTemplate db,org.springframework.transaction.PlatformTransactionManager tm,ObjectMapper json,@Value("${incidentlab.fault-variant:correct}") String variant,@Value("${incidentlab.lab-enabled:false}") boolean lab){
+ ProjectionConsumer(JdbcTemplate db,org.springframework.transaction.PlatformTransactionManager tm,JsonMapper json,@Value("${incidentlab.fault-variant:correct}") String variant,@Value("${incidentlab.lab-enabled:false}") boolean lab){
   this.db=db;this.tx=new TransactionTemplate(tm);this.json=json;this.faulty=lab&&"duplicate-event".equals(variant);
   if(!"correct".equals(variant)&&!lab)throw new IllegalStateException("Fault variants require a dedicated lab");
  }
