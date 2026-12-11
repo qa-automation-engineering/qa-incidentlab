@@ -2,11 +2,13 @@
 
 **Java 21 · Transactional correctness · Controlled concurrency · Reproducible fault injection**
 
-[Release v1.0.0](https://github.com/qa-automation-engineering/qa-incidentlab/releases/tag/v1.0.0) · [Acceptance report](docs/REPORT.md) · [Verified CI](https://github.com/qa-automation-engineering/qa-incidentlab/actions/runs/48795711017)
+[Русский](README_RU.md) · [Release v1.0.0](https://github.com/qa-automation-engineering/qa-incidentlab/releases/tag/v1.0.0) · [Acceptance report](docs/REPORT.md) · [Verified CI](https://github.com/qa-automation-engineering/qa-incidentlab/actions/runs/48795711017)
 
 [![Verification](https://github.com/qa-automation-engineering/qa-incidentlab/actions/workflows/ci.yml/badge.svg)](https://github.com/qa-automation-engineering/qa-incidentlab/actions/workflows/ci.yml)
 
 IncidentLab runs two Java 21 backend services against real PostgreSQL and Kafka, injects four controlled failures and checks six invariants independently. It includes an eight-combination acceptance matrix, repeatable failure commands and evidence that can be verified offline.
+
+![QA IncidentLab engineering portfolio card](docs/assets/incidentlab-portfolio.svg)
 
 ## Verified release evidence
 
