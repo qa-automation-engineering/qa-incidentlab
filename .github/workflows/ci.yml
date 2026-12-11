@@ -1,113 +1,147 @@
 name: IncidentLab verification
-on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Autonomous local-lite smoke
-        run: bash scripts/core-smoke.sh
-      - name: Independent invariant regression tests
-        run: mvn -B -ntp -pl incidentlab-core test
-      - name: Evidence verifier component tests
-        run: python -m unittest discover -s scripts -p 'test_*.py'
+    - uses: actions/checkout@v5
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: maven
+    - name: Autonomous local-lite smoke
+      run: bash scripts/core-smoke.sh
+    - name: Independent invariant regression tests
+      run: mvn -B -ntp -pl incidentlab-core test
+    - name: Evidence verifier component tests
+      run: python -m unittest discover -s scripts -p 'test_*.py'
   full-e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2, 3]
+        attempt:
+        - 1
+        - 2
+        - 3
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Eight real PostgreSQL and Kafka experiments
-        run: mvn -B -ntp -Pfull-e2e -Dincidentlab.repeat=1 -Dincidentlab.revision="${{ github.sha }}" verify
-      - name: Verify collected evidence
-        run: python scripts/verify-suite.py incidentlab-e2e/target/evidence --repeat 1
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: incidentlab-evidence-${{ matrix.attempt }}
-          path: |
-            incidentlab-e2e/target/evidence
-            incidentlab-e2e/target/failsafe-reports
-            incidentlab-core/target/surefire-reports
-          if-no-files-found: error
+    - uses: actions/checkout@v5
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: maven
+    - name: Eight real PostgreSQL and Kafka experiments
+      run: mvn -B -ntp -Pfull-e2e -Dincidentlab.repeat=1 -Dincidentlab.revision="${{ github.sha }}" verify
+    - name: Verify collected evidence
+      run: python scripts/verify-suite.py incidentlab-e2e/target/evidence --repeat 1
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: incidentlab-evidence-${{ matrix.attempt }}
+        path: 'incidentlab-e2e/target/evidence
 
+          incidentlab-e2e/target/failsafe-reports
+
+          incidentlab-core/target/surefire-reports
+
+          '
+        if-no-files-found: error
   release-candidate:
-    needs: core
+    needs:
+    - core
+    - full-e2e
+    - security
+    - reproduce
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Build executable candidate
-        run: mvn -B -ntp package
-      - name: Verify standalone CLI
-        run: java -jar incidentlab-cli/target/incidentlab-cli-1.0.0-rc.1-all.jar doctor
-      - name: Package reviewed candidate
-        run: python scripts/build-release.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: qa-incidentlab-1.0.0-rc.1
-          path: target/release
-          if-no-files-found: error
+    - uses: actions/checkout@v5
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: maven
+    - name: Build executable candidate
+      run: mvn -B -ntp package
+    - name: Verify standalone CLI
+      run: java -jar incidentlab-cli/target/incidentlab-cli-1.0.0-rc.1-all.jar doctor
+    - name: Collect matrix evidence
+      uses: actions/download-artifact@v4
+      with:
+        pattern: incidentlab-evidence-*
+        path: target/acceptance/matrix
+        merge-multiple: true
+    - name: Collect failure reproductions
+      uses: actions/download-artifact@v4
+      with:
+        name: incidentlab-reproductions
+        path: target/acceptance/reproductions
+    - name: Collect dependency review
+      uses: actions/download-artifact@v4
+      with:
+        name: incidentlab-security
+        path: target/acceptance/security
+    - name: Package reviewed candidate
+      run: python scripts/build-release.py --evidence-dir target/acceptance/matrix --reproductions-dir target/acceptance/reproductions
+        --security-report target/acceptance/security/security-audit.json
+    - uses: actions/upload-artifact@v4
+      with:
+        name: qa-incidentlab-1.0.0-rc.1
+        path: target/release
+        if-no-files-found: error
+    timeout-minutes: 15
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Inventory runtime and test dependencies
-        run: mvn -B -ntp install dependency:list -DoutputFile=target/dependency-list.txt -DincludeScope=test
-      - name: Check published OSV advisories
-        run: python scripts/audit-dependencies.py
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: incidentlab-security
-          path: target/security-audit.json
-          if-no-files-found: error
+    - uses: actions/checkout@v5
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: maven
+    - name: Inventory runtime and test dependencies
+      run: mvn -B -ntp install dependency:list -DoutputFile=target/dependency-list.txt -DincludeScope=test
+    - name: Check published OSV advisories
+      run: python scripts/audit-dependencies.py
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: incidentlab-security
+        path: target/security-audit.json
+        if-no-files-found: error
   reproduce:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - name: Reproduce all four defects twice through the public command
-        run: |
-          python scripts/reproduce.py SC-01 no-idempotency --repeat 2
-          python scripts/reproduce.py SC-02 duplicate-event --repeat 2
-          python scripts/reproduce.py SC-03 lost-ack-retry --repeat 2
-          python scripts/reproduce.py SC-04 unsafe-concurrency --repeat 2
-      - name: Independently verify reproductions
-        run: python scripts/verify-suite.py incidentlab-e2e/target/evidence --repeat 2 --faults-only
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: incidentlab-reproductions
-          path: incidentlab-e2e/target/evidence
-          if-no-files-found: error
+    - uses: actions/checkout@v5
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: maven
+    - name: Reproduce all four defects twice through the public command
+      run: 'python scripts/reproduce.py SC-01 no-idempotency --repeat 2
+
+        python scripts/reproduce.py SC-02 duplicate-event --repeat 2
+
+        python scripts/reproduce.py SC-03 lost-ack-retry --repeat 2
+
+        python scripts/reproduce.py SC-04 unsafe-concurrency --repeat 2
+
+        '
+    - name: Independently verify reproductions
+      run: python scripts/verify-suite.py incidentlab-e2e/target/evidence --repeat 2 --faults-only
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: incidentlab-reproductions
+        path: incidentlab-e2e/target/evidence
+        if-no-files-found: error
+'on':
+- push
+- pull_request
+- workflow_dispatch

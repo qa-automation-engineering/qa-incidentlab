@@ -47,11 +47,11 @@ def acceptance(args, revision):
     for kind, directory, repeats in [('matrix', args.evidence_dir, 3), ('reproductions', args.reproductions_dir, 2)]:
         if directory is None:
             raise ValueError('Final releases require ' + kind + ' evidence')
-        command = [sys.executable, str(ROOT / 'scripts/verify-suite.py'), str(directory), '--repeat', str(repeats)]
+        command = [sys.executable, str(ROOT / 'scripts/verify-suite.py'), str(directory), '--repeat', str(repeats), '--recursive']
         if kind == 'reproductions':
             command.append('--faults-only')
         subprocess.run(command, cwd=ROOT, check=True)
-        for metadata_path in sorted(directory.glob('*/metadata.json')):
+        for metadata_path in sorted(directory.rglob('metadata.json')):
             metadata = json.loads(metadata_path.read_text(encoding='utf-8'))
             if metadata['revision'] != revision:
                 raise ValueError('Evidence belongs to a different source revision')

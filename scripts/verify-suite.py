@@ -18,6 +18,7 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--repeat", type=int, default=3)
     parser.add_argument("--faults-only", action="store_true", help="Verify explicit failure-reproducer runs")
+    parser.add_argument("--recursive", action="store_true", help="Read nested CI artifact layouts")
     args = parser.parse_args()
     verify = runpy.run_path(str(Path(__file__).with_name("verify-evidence.py")))["verify"]
     counts = Counter()
@@ -26,7 +27,7 @@ def main():
     try:
         if args.repeat < 1:
             raise ValueError("Repeat count must be positive")
-        manifests = sorted(args.directory.glob("*/SHA256SUMS"))
+        manifests = sorted(args.directory.rglob("SHA256SUMS") if args.recursive else args.directory.glob("*/SHA256SUMS"))
         if len(manifests) != len(expected) * args.repeat:
             raise ValueError("Expected exactly " + str(len(expected) * args.repeat) + " complete packages")
         for manifest in manifests:
