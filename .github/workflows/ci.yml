@@ -50,7 +50,7 @@ jobs:
 
           '
         if-no-files-found: error
-  release-candidate:
+  release:
     needs:
     - core
     - full-e2e
@@ -64,10 +64,10 @@ jobs:
         distribution: temurin
         java-version: '21'
         cache: maven
-    - name: Build executable candidate
+    - name: Build executable distributions
       run: mvn -B -ntp package
     - name: Verify standalone CLI
-      run: java -jar incidentlab-cli/target/incidentlab-cli-1.0.0-rc.1-all.jar doctor
+      run: java -jar incidentlab-cli/target/incidentlab-cli-1.0.0-all.jar doctor
     - name: Collect matrix evidence
       uses: actions/download-artifact@v4
       with:
@@ -84,12 +84,12 @@ jobs:
       with:
         name: incidentlab-security
         path: target/acceptance/security
-    - name: Package reviewed candidate
+    - name: Package accepted release
       run: python scripts/build-release.py --evidence-dir target/acceptance/matrix --reproductions-dir target/acceptance/reproductions
         --security-report target/acceptance/security/security-audit.json
     - uses: actions/upload-artifact@v4
       with:
-        name: qa-incidentlab-1.0.0-rc.1
+        name: qa-incidentlab-1.0.0
         path: target/release
         if-no-files-found: error
     timeout-minutes: 15
