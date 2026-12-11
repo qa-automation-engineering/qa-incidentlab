@@ -1,5 +1,6 @@
 server:
   port: 18092
+  address: ${INCIDENTLAB_BIND_ADDRESS:127.0.0.1}
 spring:
   application:
     name: incidentlab-projection

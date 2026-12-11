@@ -48,12 +48,41 @@ def verify(root):
         raise ValueError("Final observation differs from raw database snapshot")
     if observation["projectedBalances"] != balances(after, "bank_projection.balances"):
         raise ValueError("Projection observation differs from raw database snapshot")
+    def canonical(rows):
+        return sorted(json.dumps(row, sort_keys=True) for row in rows)
+    raw_ledger = [{"transferId": r["transfer_id"], "accountId": r["account_id"],
+                   "deltaMinorUnits": r["delta_minor"]} for r in after["bank_transfer.ledger"]]
+    raw_events = [{"eventId": r["event_id"], "effectCount": r["effect_count"]}
+                  for r in after["bank_projection.processed_events"]]
+    transfers = {r["transfer_id"]: r for r in after["bank_transfer.transfers"]}
+    raw_calls = []
+    for row in after["bank_transfer.outbox"]:
+        transfer = transfers[row["transfer_id"]]
+        event = json.loads(row["payload"])
+        raw_calls.append({"key": event["correlationId"], "requestHash": transfer["request_hash"],
+                          "transferId": row["transfer_id"], "committed": transfer["status"] == "COMMITTED"})
+    for name, actual_rows in [("ledger", raw_ledger), ("calls", raw_calls), ("appliedEvents", raw_events)]:
+        if canonical(observation[name]) != canonical(actual_rows):
+            raise ValueError("Observation differs from raw database facts: " + name)
     kafka = read("kafka.json")
     event_ids = {json.loads(r["payload"])["eventId"] for r in kafka}
     outbox_ids = {r["event_id"] for r in after["bank_transfer.outbox"]}
     if not outbox_ids or not outbox_ids <= event_ids:
         raise ValueError("Kafka records do not cover the committed outbox")
+    for row in after["bank_transfer.outbox"]:
+        expected_event = json.loads(row["payload"])
+        messages = [json.loads(r["payload"]) for r in kafka
+                    if json.loads(r["payload"])["eventId"] == row["event_id"]]
+        if not messages or any(event != expected_event for event in messages):
+            raise ValueError("Kafka payload differs from the committed outbox")
     http = read("http.json")
+    if any(call["key"] not in {r["key"] for r in http} for call in raw_calls):
+        raise ValueError("Committed operation has no corresponding HTTP attempt")
+    for row in http:
+        if row.get("status") in (200, 201):
+            body = json.loads(row["body"])
+            if body.get("transferId") not in transfers or body.get("status") != "COMMITTED":
+                raise ValueError("HTTP success does not match a committed database operation")
     scenario = metadata["scenario"]
     variants = {"SC-01": ("no-idempotency", "INV_02_IDEMPOTENCY"),
                 "SC-02": ("duplicate-event", "INV_04_EVENT_DEDUP"),
@@ -61,11 +90,21 @@ def verify(root):
                 "SC-04": ("unsafe-concurrency", "INV_05_NONNEGATIVE")}
     if scenario not in variants or metadata["variant"] not in ("correct", variants[scenario][0]):
         raise ValueError("Unknown scenario/variant combination")
+    if scenario == "SC-01" and (len(http) != 2 or http[0]["key"] != http[1]["key"]
+                               or http[0].get("status") != 201
+                               or http[1].get("status") != (200 if metadata["variant"] == "correct" else 201)):
+        raise ValueError("HTTP retry scenario was not executed successfully")
+    if scenario == "SC-02" and (len(http) != 1 or http[0].get("status") != 201):
+        raise ValueError("Kafka scenario has no successful initial transfer")
     if scenario == "SC-03" and not any(r.get("transportFailure") and
                                          r.get("commitObservedBeforeCut") for r in http):
         raise ValueError("No lost response after observed COMMIT")
     if scenario == "SC-04" and len(http) != 100:
         raise ValueError("Expected 100 HTTP attempts")
+    if scenario == "SC-04":
+        admitted = sum(row.get("status") == 201 for row in http)
+        if (metadata["variant"] == "correct" and admitted != 1) or admitted < 1:
+            raise ValueError("Concurrent debit scenario did not spend the seeded balance")
     if scenario == "SC-02":
         ids = [json.loads(r["payload"])["eventId"] for r in kafka]
         if not any(ids.count(e) >= 3 for e in outbox_ids):

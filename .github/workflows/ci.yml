@@ -67,3 +67,47 @@ jobs:
           name: qa-incidentlab-1.0.0-rc.1
           path: target/release
           if-no-files-found: error
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Inventory runtime and test dependencies
+        run: mvn -B -ntp install dependency:list -DoutputFile=target/dependency-list.txt -DincludeScope=test
+      - name: Check published OSV advisories
+        run: python scripts/audit-dependencies.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: incidentlab-security
+          path: target/security-audit.json
+          if-no-files-found: error
+  reproduce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Reproduce all four defects twice through the public command
+        run: |
+          python scripts/reproduce.py SC-01 no-idempotency --repeat 2
+          python scripts/reproduce.py SC-02 duplicate-event --repeat 2
+          python scripts/reproduce.py SC-03 lost-ack-retry --repeat 2
+          python scripts/reproduce.py SC-04 unsafe-concurrency --repeat 2
+      - name: Independently verify reproductions
+        run: python scripts/verify-suite.py incidentlab-e2e/target/evidence --repeat 2 --faults-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: incidentlab-reproductions
+          path: incidentlab-e2e/target/evidence
+          if-no-files-found: error

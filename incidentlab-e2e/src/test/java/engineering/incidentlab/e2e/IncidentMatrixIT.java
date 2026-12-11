@@ -108,11 +108,12 @@ class IncidentMatrixIT {
     write(evidence,"db-before.json",snapshot());
     String key="request-"+run;
     if(c.scenario().equals("SC-01")){
-     post(port,key,traces);post(port,key,traces);
+     assertEquals(201,post(port,key,traces).statusCode());
+     assertEquals(c.target()==null?200:201,post(port,key,traces).statusCode());
      fault.put("confirmed",traces.size()==2);
      fault.put("mechanism","Two real HTTP requests with identical idempotency key and payload");
     }else if(c.scenario().equals("SC-02")){
-     post(port,key,traces);
+     assertEquals(201,post(port,key,traces).statusCode());
      await(()->count("bank_transfer.outbox WHERE published_at IS NULL")==0,30,"outbox publication");
      String payload=db.queryForObject("SELECT payload FROM bank_transfer.outbox LIMIT 1",String.class);
      try(var producer=producer()){
@@ -136,7 +137,7 @@ class IncidentMatrixIT {
       traces.add(Map.of("key",key,"uri",uri.toString(),"transportFailure",true,"commitObservedBeforeCut",true));
       fault.put("confirmed",true);fault.put("mechanism","Toxiproxy downstream blocked; JDBC COMMIT observed; TCP connection cut");
      }
-     post(port,key,traces);
+     assertEquals(c.target()==null?200:201,post(port,key,traces).statusCode());
     }else{
      ExecutorService pool=Executors.newFixedThreadPool(100);
      var gate=new CountDownLatch(1);
@@ -149,6 +150,9 @@ class IncidentMatrixIT {
       gate.countDown();
       for(var future:futures)future.get(45,TimeUnit.SECONDS);
      }finally{pool.shutdownNow();}
+     long admitted=traces.stream().filter(t->Integer.valueOf(201).equals(t.get("status"))).count();
+     if(c.target()==null)assertEquals(1,admitted,"Exactly one debit can spend the seeded balance");
+     else assertTrue(admitted>=2,"Controlled concurrency defect must admit overlapping debits");
      fault.put("confirmed",traces.size()==100);fault.put("mechanism","100 HTTP workers released by one latch");
     }
     await(()->count("bank_transfer.outbox WHERE published_at IS NULL")==0
@@ -180,10 +184,11 @@ class IncidentMatrixIT {
    .header("Content-Type","application/json").header("Idempotency-Key",key)
    .POST(HttpRequest.BodyPublishers.ofString("{\"sourceAccountId\":\"ACCOUNT-A\",\"targetAccountId\":\"ACCOUNT-B\",\"amountMinorUnits\":1000,\"currency\":\"RUB\"}")).build();
  }
- static void post(int port,String key,List<Map<String,Object>> traces) throws Exception {
+ static HttpResponse<String> post(int port,String key,List<Map<String,Object>> traces) throws Exception {
   var response=HTTP.send(request(URI.create("http://127.0.0.1:"+port+"/api/v1/transfers"),key),HttpResponse.BodyHandlers.ofString());
   traces.add(Map.of("key",key,"status",response.statusCode(),"body",response.body()));
   assertTrue(Set.of(200,201,422).contains(response.statusCode()),"Unexpected HTTP response: "+response.statusCode()+" "+response.body());
+  return response;
  }
  static long count(String table){return db.queryForObject("SELECT COUNT(*) FROM "+table,Long.class);}
  static Map<String,Long> balances(String table){
