@@ -36,7 +36,8 @@ class IncidentMatrixIT {
  static final ObjectMapper JSON=new ObjectMapper();
  static final PostgreSQLContainer<?> PG=new PostgreSQLContainer<>("postgres:16-alpine")
    .withDatabaseName("incidentlab").withUsername("incidentlab").withPassword("isolated-test-only");
- static final KafkaContainer KAFKA=new KafkaContainer(DockerImageName.parse("apache/kafka-native:3.9.0"));
+ static final KafkaContainer KAFKA=new KafkaContainer(DockerImageName.parse("apache/kafka:3.9.1"))
+   .withEnv("KAFKA_LISTENERS","PLAINTEXT://:9092,BROKER://:9093,CONTROLLER://:9094");
  static final HttpClient HTTP=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
  static final String TOPIC="incidentlab-transfers";
  static JdbcTemplate db;
